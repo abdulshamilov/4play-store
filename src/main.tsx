@@ -43,20 +43,22 @@ import {
   Expand,
   Package,
   MoveUpRight,
+  Phone, MessageCircle, MapPin, Download, Share2, UserRound,
 } from "lucide-react";
-import { products, categories, money, productById, type Product } from "./data";
+import { products, categories, groups, money, productById, type Product, loadCatalog, asset, catalogInfo, matchesProduct, priceFor, stockFor, whatsapp } from "./data";
 import "./style.css";
+import StoreInstall from "./Install";
 
-type Item = { id: number; size: string; qty: number };
-type Info = "delivery" | "sizes" | "about" | null;
+type Item = { id: string; size: string; qty: number };
+type Info = "delivery" | "sizes" | "about" | "contact" | null;
 type Store = {
   cart: Item[];
-  favorites: number[];
+  favorites: string[];
   add: (p: Product, size: string) => void;
-  change: (id: number, size: string, n: number) => void;
-  remove: (id: number, size: string) => void;
+  change: (id: string, size: string, n: number) => void;
+  remove: (id: string, size: string) => void;
   clear: () => void;
-  toggle: (id: number) => void;
+  toggle: (id: string) => void;
   quick: (p: Product) => void;
   info: (v: Info) => void;
   count: number;
@@ -72,7 +74,7 @@ function readSaved(key: string): unknown {
   }
 }
 function savedCart(): Item[] {
-  const value = readSaved("4play-cart");
+  const value = readSaved("4play-live-cart");
   if (!Array.isArray(value)) return [];
   return value
     .filter(
@@ -83,12 +85,12 @@ function savedCart(): Item[] {
         Number.isInteger(x.qty) &&
         x.qty > 0,
     )
-    .map((x) => ({ ...x, qty: Math.min(99, x.qty) }));
+    .map((x) => ({ ...x, qty: Math.min(stockFor(productById(x.id)!,x.size), x.qty) }));
 }
-function savedFavorites(): number[] {
-  const v = readSaved("4play-favorites");
+function savedFavorites(): string[] {
+  const v = readSaved("4play-live-favorites");
   return Array.isArray(v)
-    ? [...new Set(v.filter((x) => typeof x === "number" && productById(x)))]
+    ? [...new Set(v.filter((x) => typeof x === "string" && productById(x)))]
     : [];
 }
 function usePersist(key: string, value: unknown) {
@@ -101,11 +103,7 @@ function usePersist(key: string, value: unknown) {
   }, [key, value]);
 }
 function Logo() {
-  return (
-    <span className="wordmark">
-      4PLAY<span className="logo-dot">®</span>
-    </span>
-  );
+  return <img className="original-logo" src={asset("4play-logo.png")} alt="4PLAY" width="140" height="34" />;
 }
 function Modal({
   title,
@@ -187,12 +185,12 @@ function Modal({
 }
 function StoreProvider({ children }: { children: React.ReactNode }) {
   const [cart, setCart] = useState<Item[]>(savedCart),
-    [favorites, setFavorites] = useState<number[]>(savedFavorites);
+    [favorites, setFavorites] = useState<string[]>(savedFavorites);
   const [quick, setQuick] = useState<Product | null>(null),
     [info, setInfo] = useState<Info>(null),
     [toast, setToast] = useState("");
-  usePersist("4play-cart", cart);
-  usePersist("4play-favorites", favorites);
+  usePersist("4play-live-cart", cart);
+  usePersist("4play-live-favorites", favorites);
   useEffect(() => {
     if (!toast) return;
     const timer = window.setTimeout(() => setToast(""), 4500);
@@ -211,7 +209,7 @@ function StoreProvider({ children }: { children: React.ReactNode }) {
         const exists = old.find((x) => x.id === p.id && x.size === size);
         return exists
           ? old.map((x) =>
-              x === exists ? { ...x, qty: Math.min(99, x.qty + 1) } : x,
+              x === exists ? { ...x, qty: Math.min(stockFor(p,size), x.qty + 1) } : x,
             )
           : [...old, { id: p.id, size, qty: 1 }];
       });
@@ -223,7 +221,7 @@ function StoreProvider({ children }: { children: React.ReactNode }) {
         old
           .map((x) =>
             x.id === id && x.size === size
-              ? { ...x, qty: Math.min(99, x.qty + n) }
+              ? { ...x, qty: Math.min(stockFor(productById(id)!,size), x.qty + n) }
               : x,
           )
           .filter((x) => x.qty > 0),
@@ -237,7 +235,7 @@ function StoreProvider({ children }: { children: React.ReactNode }) {
       ),
     count: cart.reduce((sum, x) => sum + x.qty, 0),
     total: cart.reduce(
-      (sum, x) => sum + (productById(x.id)?.price || 0) * x.qty,
+      (sum, x) => sum + priceFor(productById(x.id)!,x.size) * x.qty,
       0,
     ),
   };
@@ -252,7 +250,7 @@ function StoreProvider({ children }: { children: React.ReactNode }) {
       {info && (
         <Modal
           title={
-            info === "sizes"
+            info === "contact" ? "На связи с твоей игрой" : info === "sizes"
               ? "Как выбрать размер"
               : info === "delivery"
                 ? "Доставка и заказ"
@@ -312,9 +310,7 @@ function Header() {
           >
             <Menu />
           </button>
-          <Link to="/" aria-label="4PLAY — главная">
-            <Logo />
-          </Link>
+          <button className="brand-menu-button" onClick={() => setMenu(!menu)} aria-label="Открыть меню 4PLAY" aria-expanded={menu}><Logo /><ChevronDown size={16} /></button>
           <nav aria-label="Основная навигация">
             <NavLink to="/catalog" end>
               Каталог <ChevronDown size={12} />
@@ -322,7 +318,7 @@ function Header() {
             <Link to="/catalog?category=Бутсы">Бутсы</Link>
             <Link to="/catalog?category=Форма">Клубная форма</Link>
             <Link to="/catalog?category=Мячи">Мячи</Link>
-            <button onClick={() => store.info("about")}>О 4PLAY</button>
+            <button onClick={() => store.info("contact")}>Связаться</button>
           </nav>
           <div className="header-actions">
             <button
@@ -359,7 +355,7 @@ function Header() {
       )}
       {menu && (
         <Modal title="4PLAY / МЕНЮ" close={() => setMenu(false)}>
-          <nav className="mobile-menu">
+          <nav className="mobile-menu"><Link to="/" onClick={()=>setMenu(false)}>Главная <Home/></Link>
             {categories.map((c) => (
               <Link
                 key={c}
@@ -370,6 +366,8 @@ function Header() {
                 <ArrowUpRight />
               </Link>
             ))}
+            <a href={catalogInfo.clubUrl}>Моя клубная карта <UserRound /></a>
+            <button onClick={() => {setMenu(false);store.info("contact");}}>Связаться с магазином <MessageCircle /></button>
             <Link to="/favorites" onClick={() => setMenu(false)}>
               Избранное <Heart />
             </Link>
@@ -390,11 +388,7 @@ function Header() {
 function SearchContent({ close }: { close: () => void }) {
   const [q, setQ] = useState("");
   const navigate = useNavigate();
-  const found = products.filter((p) =>
-    `${p.name} ${p.brand} ${p.category} ${p.club || ""}`
-      .toLowerCase()
-      .includes(q.trim().toLowerCase()),
-  );
+  const found = products.filter(p => matchesProduct(p,q));
   return (
     <>
       <form
@@ -408,7 +402,7 @@ function SearchContent({ close }: { close: () => void }) {
         <Search />
         <input
           autoFocus
-          placeholder="Модель, бренд или любимый клуб"
+          placeholder="Модель, бренд или размер — например 41"
           aria-label="Поисковый запрос"
           value={q}
           onChange={(e) => setQ(e.target.value)}
@@ -453,7 +447,7 @@ function HomePage() {
       <section className="hero">
         <img
           className="hero-image"
-          src="/images/rashford.webp"
+          src={asset("images/rashford.webp")}
           alt="Маркус Рэшфорд в футбольной кампании Nike — удар по мячу"
           fetchPriority="high"
         />
@@ -528,7 +522,7 @@ function HomePage() {
               <span>01</span>
             </div>
             <img
-              src="/images/phantom.webp"
+              src={asset("images/phantom.webp")}
               alt="Розовые футбольные бутсы Nike Phantom GX 2"
               loading="lazy"
             />
@@ -552,12 +546,12 @@ function HomePage() {
             </div>
             <div className="kit-stack">
               <img
-                src="/images/barca.webp"
+                src={asset("images/barca.webp")}
                 alt="Форма FC Barcelona"
                 loading="lazy"
               />
               <img
-                src="/images/real.webp"
+                src={asset("images/real.webp")}
                 alt="Форма Real Madrid"
                 loading="lazy"
               />
@@ -581,7 +575,7 @@ function HomePage() {
               <span>03</span>
             </div>
             <img
-              src="/images/ball.webp"
+              src={asset("images/ball.webp")}
               alt="Мяч adidas в дизайне Лиги чемпионов"
               loading="lazy"
             />
@@ -601,7 +595,7 @@ function HomePage() {
       <section className="campaign">
         <div className="campaign-photo">
           <img
-            src="/images/mbappe-dark.webp"
+            src={asset("images/mbappe-dark.webp")}
             alt="Килиан Мбаппе в футбольной кампании Nike Mercurial"
             loading="lazy"
           />
@@ -683,7 +677,7 @@ function HomePage() {
               </div>
               <div className="club-shirt">
                 <img
-                  src={`/images/${c.image}.webp`}
+                  src={asset(`images/${c.image}.webp`)}
                   alt={`Домашняя футболка ${c.name}`}
                   loading="lazy"
                 />
@@ -791,12 +785,12 @@ function ProductCard({ p }: { p: Product }) {
       </div>
       <div className="product-meta">
         <span>{p.brand}</span>
-        <span>{p.ground || (p.club ? "24/25" : p.category)}</span>
+        <span>{p.ground || (p.club ? "Клубная форма" : p.category)}</span>
       </div>
       <Link className="product-name" to={`/product/${p.id}`}>
         {p.name}
       </Link>
-      <div className="product-color">{p.color}</div>
+      <div className="product-color">{p.group} · {p.sizes.join(" · ")}</div>
       <div className="product-price">
         <strong>{money(p.price)}</strong>
         <button
@@ -868,9 +862,12 @@ function Catalog({ favoritesOnly = false }: { favoritesOnly?: boolean }) {
     size = params.get("size") || "",
     club = params.get("club") || "",
     sort = params.get("sort") || "default",
-    max = params.get("max") || "";
+    max = params.get("max") || "",
+    group = params.get("group") || "",
+    page = Math.max(1, Number(params.get("page")) || 1);
   const set = (key: string, value: string) => {
     const next = new URLSearchParams(params);
+    if(key!=="page")next.delete("page");
     if (value) next.set(key, value);
     else next.delete(key);
     if (key === "category") {
@@ -883,18 +880,18 @@ function Catalog({ favoritesOnly = false }: { favoritesOnly?: boolean }) {
     (p) =>
       (!favoritesOnly || favorites.includes(p.id)) &&
       (category === "Все" || p.category === category) &&
+      (!group || p.group === group) &&
       (!brand || p.brand === brand) &&
       (!size || p.sizes.includes(size)) &&
       (!club || p.club === club) &&
       (!max || p.price <= Number(max)) &&
-      `${p.name} ${p.brand} ${p.category} ${p.club || ""}`
-        .toLowerCase()
-        .includes(q.trim().toLowerCase()),
+      matchesProduct(p,q),
   );
   if (sort === "low") shown.sort((a, b) => a.price - b.price);
   if (sort === "high") shown.sort((a, b) => b.price - a.price);
   if (sort === "name") shown.sort((a, b) => a.name.localeCompare(b.name));
-  const hasFilters = brand || size || club || max || q || category !== "Все";
+  const hasFilters = brand || group || size || club || max || q || category !== "Все";
+  const pages=Math.max(1,Math.ceil(shown.length/24)), currentPage=Math.min(page,pages);
   const sizes = [
     ...new Set(
       products
@@ -955,9 +952,10 @@ function Catalog({ favoritesOnly = false }: { favoritesOnly?: boolean }) {
             <b>ФИЛЬТРЫ</b>
             <SlidersHorizontal size={17} />
           </div>
+          <fieldset><legend>Категория магазина</legend><select aria-label="Категория магазина" value={group} onChange={event=>set("group",event.target.value)}><option value="">Все категории</option>{groups.map(name=><option key={name}>{name}</option>)}</select></fieldset>
           <fieldset>
             <legend>Бренд</legend>
-            {["NIKE", "ADIDAS", "PUMA"].map((b) => (
+            {[...new Set(products.map(p=>p.brand))].sort().map((b) => (
               <label className="check-label" key={b}>
                 <input
                   type="checkbox"
@@ -1028,7 +1026,7 @@ function Catalog({ favoritesOnly = false }: { favoritesOnly?: boolean }) {
               <Search size={18} />
               <input
                 aria-label="Поиск по каталогу"
-                placeholder="Название, бренд или клуб"
+                placeholder="Модель, бренд, категория или размер — например 41"
                 value={q}
                 onChange={(e) => set("q", e.target.value)}
               />
@@ -1055,7 +1053,7 @@ function Catalog({ favoritesOnly = false }: { favoritesOnly?: boolean }) {
                 value={sort}
                 onChange={(e) => set("sort", e.target.value)}
               >
-                <option value="default">Выбор 4PLAY</option>
+                <option value="default">По умолчанию</option>
                 <option value="low">Сначала дешевле</option>
                 <option value="high">Сначала дороже</option>
                 <option value="name">По названию</option>
@@ -1072,7 +1070,7 @@ function Catalog({ favoritesOnly = false }: { favoritesOnly?: boolean }) {
           )}
           {shown.length ? (
             <div className="product-grid catalog-grid">
-              {shown.map((p) => (
+              {shown.slice((currentPage-1)*24,currentPage*24).map((p) => (
                 <ProductCard key={p.id} p={p} />
               ))}
             </div>
@@ -1107,6 +1105,7 @@ function Catalog({ favoritesOnly = false }: { favoritesOnly?: boolean }) {
               )}
             </div>
           )}
+          {pages>1&&<nav className="catalog-pagination" aria-label="Страницы каталога"><button disabled={currentPage===1} onClick={()=>set("page",String(currentPage-1))}>Назад</button><span>{currentPage} / {pages}</span><button disabled={currentPage===pages} onClick={()=>set("page",String(currentPage+1))}>Дальше</button></nav>}
           <div className="catalog-end">
             <span>
               {shown.length
@@ -1176,7 +1175,7 @@ function QuickProduct({ p }: { p: Product }) {
         <div>
           <div className="eyebrow">{p.brand}</div>
           <h3>{p.name}</h3>
-          <strong>{money(p.price)}</strong>
+          <strong>{money(size ? priceFor(p,size) : p.price)}</strong>
         </div>
       </div>
       <SizeSelector p={p} size={size} setSize={setSize} error={error} />
@@ -1191,7 +1190,7 @@ function QuickProduct({ p }: { p: Product }) {
 }
 function ProductPage() {
   const { id } = useParams();
-  const p = productById(Number(id));
+  const p = productById(id || "");
   return p ? <ProductDetails key={p.id} p={p} /> : <NotFound />;
 }
 function ProductDetails({ p }: { p: Product }) {
@@ -1234,7 +1233,7 @@ function ProductDetails({ p }: { p: Product }) {
             </div>
             <h1>{p.name}</h1>
             <p className="detail-color">{p.color}</p>
-            <div className="detail-price">{money(p.price)}</div>
+            <div className="detail-price">{money(size ? priceFor(p,size) : p.price)}</div>
             <p className="detail-description">{p.description}</p>
             <SizeSelector p={p} size={size} setSize={setSize} error={error} />
             <div className="detail-actions">
@@ -1293,7 +1292,7 @@ function ProductDetails({ p }: { p: Product }) {
                 {p.club && (
                   <div>
                     <dt>Сезон</dt>
-                    <dd>2024/25 · домашняя</dd>
+                    <dd>{p.club}</dd>
                   </div>
                 )}
               </dl>
@@ -1403,7 +1402,7 @@ function CartPage() {
                       </button>
                       <span>{x.qty}</span>
                       <button
-                        disabled={x.qty >= 99}
+                        disabled={x.qty >= stockFor(p,x.size)}
                         onClick={() => change(x.id, x.size, 1)}
                         aria-label={`Увеличить количество ${p.name}`}
                       >
@@ -1419,7 +1418,7 @@ function CartPage() {
                     >
                       <Trash2 size={18} />
                     </button>
-                    <strong>{money(p.price * x.qty)}</strong>
+                    <strong>{money(priceFor(p,x.size) * x.qty)}</strong>
                     <small>{money(p.price)} / шт.</small>
                   </div>
                 </article>
@@ -1448,7 +1447,7 @@ function CartPage() {
               ОФОРМИТЬ <ArrowUpRight size={20} />
             </Link>
             <p className="demo-note">
-              <ShieldCheck size={15} /> Демонстрационный заказ без оплаты
+              <ShieldCheck size={15} /> Наличие и доставку подтвердит менеджер
             </p>
           </aside>
         </div>
@@ -1457,182 +1456,22 @@ function CartPage() {
   );
 }
 function Checkout() {
-  const { cart, count, total, clear } = useStore();
-  const [done, setDone] = useState(false),
-    [method, setMethod] = useState("delivery");
-  if (done)
-    return (
-      <main className="container page">
-        <div className="empty-state success-state">
-          <CircleCheck size={56} />
-          <div className="eyebrow">ХОРОШИЙ ВЫБОР</div>
-          <h1>
-            ТЫ ГОТОВ К ИГРЕ<span className="accent">.</span>
-          </h1>
-          <p>
-            Демо-заказ собран. Данные никуда не отправлены, оплата не
-            проводилась.
-          </p>
-          <Link className="button button-orange" to="/catalog">
-            ПРОДОЛЖИТЬ ВЫБИРАТЬ <ArrowUpRight size={18} />
-          </Link>
-        </div>
-      </main>
-    );
+  const { cart, count, total, info } = useStore();
   if (!count) return <CartPage />;
-  return (
-    <main className="container page">
-      <div className="breadcrumbs">
-        <Link to="/cart">Корзина</Link>
-        <span>/</span>
-        <span>Оформление</span>
-      </div>
-      <div className="catalog-title">
-        <div>
-          <div className="eyebrow">ОСТАЛСЯ ПОСЛЕДНИЙ ПАС</div>
-          <h1>
-            ТВОЙ ЗАКАЗ<span className="accent">.</span>
-          </h1>
-        </div>
-      </div>
-      <form
-        className="checkout-layout"
-        onSubmit={(e) => {
-          e.preventDefault();
-          setDone(true);
-          clear();
-        }}
-      >
-        <div className="checkout-fields">
-          <h2>
-            <span>01</span> Контактные данные
-          </h2>
-          <div className="form-grid">
-            <label>
-              Имя
-              <input
-                required
-                name="name"
-                autoComplete="given-name"
-                placeholder="Как к тебе обращаться"
-                maxLength={80}
-              />
-            </label>
-            <label>
-              Телефон
-              <input
-                type="tel"
-                required
-                name="phone"
-                autoComplete="tel"
-                minLength={10}
-                maxLength={22}
-                pattern="[+0-9 ()-]{10,22}"
-                placeholder="+7 (999) 000-00-00"
-              />
-            </label>
-          </div>
-          <h2>
-            <span>02</span> Получение
-          </h2>
-          <div className="delivery-options">
-            <label className={method === "delivery" ? "active" : ""}>
-              <input
-                type="radio"
-                name="method"
-                checked={method === "delivery"}
-                onChange={() => setMethod("delivery")}
-              />
-              <Truck size={20} />
-              <span>
-                Доставка<small>По России</small>
-              </span>
-            </label>
-            <label className={method === "pickup" ? "active" : ""}>
-              <input
-                type="radio"
-                name="method"
-                checked={method === "pickup"}
-                onChange={() => setMethod("pickup")}
-              />
-              <Package size={20} />
-              <span>
-                Самовывоз<small>Махачкала</small>
-              </span>
-            </label>
-          </div>
-          {method === "delivery" && (
-            <div className="form-grid">
-              <label>
-                Город
-                <input
-                  name="city"
-                  required
-                  autoComplete="address-level2"
-                  placeholder="Твой город"
-                />
-              </label>
-              <label>
-                Адрес или пункт выдачи
-                <input
-                  name="address"
-                  required
-                  autoComplete="street-address"
-                  placeholder="Улица, дом или адрес ПВЗ"
-                />
-              </label>
-            </div>
-          )}
-          <label className="comment-field">
-            Комментарий
-            <textarea
-              name="comment"
-              placeholder="Что нам нужно знать о твоём заказе?"
-              rows={3}
-              maxLength={500}
-            />
-          </label>
-          <p className="checkout-explainer">
-            Это демонстрация оформления. Форма не отправляет персональные данные
-            и не принимает оплату. Стоимость и сроки доставки в рабочем магазине
-            подтверждает менеджер.
-          </p>
-        </div>
-        <aside className="order-summary">
-          <div className="eyebrow">В ТВОЁМ ЗАКАЗЕ</div>
-          <div className="mini-order">
-            {cart.map((x) => {
-              const p = productById(x.id)!;
-              return (
-                <div key={`${x.id}-${x.size}`}>
-                  <img src={p.image} alt="" />
-                  <span>
-                    <b>{p.name}</b>
-                    <small>
-                      Размер {x.size} · {x.qty} шт.
-                    </small>
-                  </span>
-                  <strong>{money(p.price * x.qty)}</strong>
-                </div>
-              );
-            })}
-          </div>
-          <div className="order-total">
-            <span>За товары</span>
-            <strong>{money(total)}</strong>
-          </div>
-          <button className="button button-orange full-width" type="submit">
-            СОБРАТЬ ДЕМО-ЗАКАЗ <Check size={19} />
-          </button>
-          <p className="demo-note">
-            Деньги не списываются. Заказ не отправляется.
-          </p>
-        </aside>
-      </form>
-    </main>
-  );
+  const text = "Здравствуйте! Хочу уточнить заказ в 4PLAY:\n" + cart.map(x => {
+    const p = productById(x.id)!;
+    return `${p.name} · размер ${x.size} · ${x.qty} шт. · ${money(priceFor(p,x.size)*x.qty)}${p.article ? " · арт. " + p.article : ""}`;
+  }).join("\n") + `\nПредварительная сумма: ${money(total)}. Подтвердите, пожалуйста, наличие и доставку.`;
+  return <main className="container page checkout-live"><div className="eyebrow">ТВОЯ ЭКИПИРОВКА</div><h1>Почти на поле.</h1><p>Передадим выбранные товары менеджеру в WhatsApp. Он подтвердит наличие, размеры и условия получения.</p>
+    <div className="mini-order">{cart.map(x => {const p=productById(x.id)!;return <div key={x.id+x.size}><img src={p.image} alt=""/><span><b>{p.name}</b><small>{x.size} · {x.qty} шт.</small></span><strong>{money(priceFor(p,x.size)*x.qty)}</strong></div>;})}</div>
+    <div className="order-total"><span>Предварительно</span><strong>{money(total)}</strong></div>
+    <a className="button button-orange" href={whatsapp(text)} target="_blank" rel="noreferrer"><MessageCircle size={20}/> Обсудить заказ в WhatsApp</a><button className="text-link" onClick={()=>info("contact")}>Другой способ связи</button>
+  </main>;
 }
 function InfoContent({ kind }: { kind: Info }) {
+  const store=useStore();
+  if (kind === "contact") return <div className="contact-content"><div className="contact-intro"><span className="contact-emblem"><Logo/></span><p>Поможем с размером, наличием и выбором экипировки.</p></div><a className="contact-option whatsapp-option" href={whatsapp()} target="_blank" rel="noreferrer"><MessageCircle/><span><b>Написать в WhatsApp</b><small>Фото, размеры и помощь с заказом</small></span></a><a className="contact-option" href={`tel:+${catalogInfo.phone}`}><Phone/><span><b>Позвонить в магазин</b><small>+{catalogInfo.phone}</small></span></a><a className="contact-option" href="https://yandex.ru/maps/org/4play/159181389389/" target="_blank" rel="noreferrer"><MapPin/><span><b>Приехать в 4PLAY</b><small>{catalogInfo.address}</small></span></a></div>;
+
   if (kind === "sizes")
     return (
       <div className="info-content">
@@ -1681,21 +1520,18 @@ function InfoContent({ kind }: { kind: Info }) {
           <Package />
           <div>
             <h3>Самовывоз в Махачкале</h3>
-            <p>Адрес и время получения согласовываются с магазином.</p>
+            <p>{catalogInfo.address}. Время получения согласуем с менеджером.</p>
           </div>
         </div>
         <div className="size-tip">
           <ShieldCheck />
           <span>
-            Сейчас открыт демо-магазин. Корзина и оформление показывают процесс
-            заказа; покупка и оплата не выполняются.
+            Выбирай товары в каталоге и отправляй подборку менеджеру. Наличие, оплату и доставку согласуем лично.
           </span>
         </div>
         <a
           className="button button-dark full-width"
-          href="https://www.instagram.com/4playru/"
-          target="_blank"
-          rel="noreferrer"
+          href="#contact" onClick={e=>{e.preventDefault();store.info("contact");}}
         >
           СВЯЗАТЬСЯ С 4PLAY <ArrowUpRight size={18} />
         </a>
@@ -1769,7 +1605,7 @@ function Footer() {
           </div>
           <div className="footer-bottom">
             <span>© {new Date().getFullYear()} 4PLAY</span>
-            <span>Демо-магазин. Ассортимент и цены — для демонстрации.</span>
+            <span>Каталог обновлён {new Date(catalogInfo.updated*1000).toLocaleString("ru-RU",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"})}. Наличие подтвердит менеджер.</span>
             <button
               onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
             >
@@ -1817,13 +1653,15 @@ function NotFound() {
 }
 function App() {
   return (
-    <BrowserRouter>
+    <BrowserRouter basename={import.meta.env.BASE_URL}>
       <StoreProvider>
         <ScrollToTop />
         <a className="skip-link" href="#content">
           Перейти к содержимому
         </a>
         <Header />
+        <StoreInstall />
+        {catalogInfo.offline && <div className="catalog-status" role="status">Нет сети. Показан сохранённый каталог; актуальное наличие подтвердит магазин.</div>}
         <div id="content">
           <Routes>
             <Route path="/" element={<HomePage />} />
@@ -1840,4 +1678,9 @@ function App() {
     </BrowserRouter>
   );
 }
-createRoot(document.getElementById("root")!).render(<App />);
+const root=createRoot(document.getElementById("root")!);
+function boot() {
+  root.render(<div className="store-loading" role="status"><Logo/><p>Собираем твою экипировку…</p></div>);
+  loadCatalog().then(()=>root.render(<App/>)).catch(()=>root.render(<div className="store-loading"><Logo/><h1>Каталог скоро вернётся</h1><p>Не удалось загрузить товары. Проверь подключение и повтори.</p><button className="button button-dark" onClick={boot}>Повторить</button><a href="tel:+79280618185">Связаться с магазином</a></div>));
+}
+boot();
