@@ -38,3 +38,12 @@ export function matchesProduct(p: Product, query: string) {
   return normalize(query).trim().split(/\s+/).every(token => !token || (/^\d+(?:[.,]\d+)?$/.test(token) ? p.sizes.some(size => size.replace(",",".") === token.replace(",",".")) : text.includes(token)));
 }
 export const whatsapp = (text = "Здравствуйте! Помогите подобрать экипировку 4PLAY.") => `https://wa.me/${catalogInfo.phone}?text=${encodeURIComponent(text)}`;
+
+export function compareSizes(a:string,b:string){
+  const an=Number(a.replace(",",".")),bn=Number(b.replace(",","."));
+  if(Number.isFinite(an)&&Number.isFinite(bn))return an-bn;
+  if(Number.isFinite(an))return -1;if(Number.isFinite(bn))return 1;
+  const letters=["XXS","XS","S","M","L","XL","XXL","XXXL","XXXXL"];
+  const ar=letters.indexOf(a),br=letters.indexOf(b);
+  return (ar<0?99:ar)-(br<0?99:br)||a.localeCompare(b,"ru");
+}

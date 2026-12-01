@@ -45,7 +45,7 @@ import {
   MoveUpRight,
   Phone, MessageCircle, MapPin, Download, Share2, UserRound,
 } from "lucide-react";
-import { products, categories, groups, money, productById, type Product, loadCatalog, asset, catalogInfo, matchesProduct, priceFor, stockFor, whatsapp } from "./data";
+import { products, categories, groups, money, productById, type Product, loadCatalog, asset, catalogInfo, compareSizes, matchesProduct, priceFor, stockFor, whatsapp } from "./data";
 import "./style.css";
 import StoreInstall from "./Install";
 
@@ -873,7 +873,9 @@ function Catalog({ favoritesOnly = false }: { favoritesOnly?: boolean }) {
     if (key === "category") {
       next.delete("size");
       next.delete("club");
+      next.delete("group");
     }
+    if(key==="group")next.delete("size");
     setParams(next, { replace: true });
   };
   let shown = products.filter(
@@ -892,13 +894,12 @@ function Catalog({ favoritesOnly = false }: { favoritesOnly?: boolean }) {
   if (sort === "name") shown.sort((a, b) => a.name.localeCompare(b.name));
   const hasFilters = brand || group || size || club || max || q || category !== "Все";
   const pages=Math.max(1,Math.ceil(shown.length/24)), currentPage=Math.min(page,pages);
+  const facet = products.filter(p=>(category==="Все"||p.category===category)&&(!group||p.group===group));
   const sizes = [
     ...new Set(
-      products
-        .filter((p) => category === "Все" || p.category === category)
-        .flatMap((p) => p.sizes),
+      facet.filter(p=>!brand||p.brand===brand).flatMap((p) => p.sizes),
     ),
-  ];
+  ].sort(compareSizes);
   return (
     <main className="container catalog-page">
       <div className="breadcrumbs">
@@ -952,10 +953,10 @@ function Catalog({ favoritesOnly = false }: { favoritesOnly?: boolean }) {
             <b>ФИЛЬТРЫ</b>
             <SlidersHorizontal size={17} />
           </div>
-          <fieldset><legend>Категория магазина</legend><select aria-label="Категория магазина" value={group} onChange={event=>set("group",event.target.value)}><option value="">Все категории</option>{groups.map(name=><option key={name}>{name}</option>)}</select></fieldset>
+          <fieldset><legend>Категория магазина</legend><select aria-label="Категория магазина" value={group} onChange={event=>set("group",event.target.value)}><option value="">Все категории</option>{groups.filter(name=>category==="Все"||products.some(p=>p.group===name&&p.category===category)).map(name=><option key={name}>{name}</option>)}</select></fieldset>
           <fieldset>
             <legend>Бренд</legend>
-            {[...new Set(products.map(p=>p.brand))].sort().map((b) => (
+            {[...new Set(facet.map(p=>p.brand))].sort().map((b) => (
               <label className="check-label" key={b}>
                 <input
                   type="checkbox"
